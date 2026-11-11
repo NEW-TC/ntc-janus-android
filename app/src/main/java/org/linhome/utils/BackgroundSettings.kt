@@ -51,6 +51,14 @@ object BackgroundSettings {
         // На большинстве прошивок режим батареи приложения и микрофон переключаются на странице приложения
         items.add((if (isXiaomi() || manufacturer.contains("samsung")) "Настройки приложения" else "Настройки приложения: Батарея → «Без ограничений», Микрофон → «Разрешить»") to { openFirst(activity, listOf(appDetails(activity))) })
 
+        // RuStore доставляет push-звонки: если система его выгружает, звонок не придёт даже при наших настройках
+        if (isRestrictiveOem()) {
+            items.add("RuStore: те же настройки (автозапуск, батарея «Без ограничений»)" to {
+                val rustore = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:ru.vk.store"))
+                openFirst(activity, if (isXiaomi()) listOf(miuiBatteryFor(activity, "ru.vk.store", "RuStore"), rustore) else listOf(rustore))
+            })
+        }
+
         // Список (setItems) не показывается, если задан setMessage: объяснение выводим в собственном заголовке
         val density = activity.resources.displayMetrics.density
         val pad = (20 * density).toInt()
@@ -64,6 +72,7 @@ object BackgroundSettings {
             })
             addView(android.widget.TextView(activity).apply {
                 text = "Чтобы звонки с вызывной панели приходили, когда приложение закрыто, на этом телефоне нужно разрешить автозапуск и работу в фоне. Выберите настройку:" +
+                    (if (isRestrictiveOem()) "\n\nВажно: те же настройки (автозапуск и батарея «Без ограничений») нужно включить и для RuStore: он доставляет звонки на телефон." else "") +
                     (if (isHonor()) "\n\nHonor: Настройки → Батарея → Запуск приложений → «НТК Привратник»: отключите «Управлять автоматически» и включите «Автозапуск», «Косвенный запуск» и «Работа в фоне»." else "")
                 textSize = 15f
                 setPadding(0, (10 * density).toInt(), 0, 0)
@@ -113,9 +122,12 @@ object BackgroundSettings {
     private fun isXiaomi() = manufacturer.contains("xiaomi") || manufacturer.contains("redmi") || manufacturer.contains("poco")
 
     private fun miuiBattery(activity: Activity) =
+        miuiBatteryFor(activity, activity.packageName, activity.applicationInfo.loadLabel(activity.packageManager).toString())
+
+    private fun miuiBatteryFor(activity: Activity, pkg: String, label: String) =
         Intent("miui.intent.action.HIDDEN_APPS_CONFIG_ACTIVITY")
-            .putExtra("package_name", activity.packageName)
-            .putExtra("package_label", activity.applicationInfo.loadLabel(activity.packageManager).toString())
+            .putExtra("package_name", pkg)
+            .putExtra("package_label", label)
 
     private fun component(pkg: String, cls: String) = Intent().setComponent(ComponentName(pkg, cls))
 
