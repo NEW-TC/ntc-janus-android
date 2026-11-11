@@ -85,11 +85,16 @@ class MainActivity : GenericActivity() {
         requestWindowFeature(Window.FEATURE_NO_TITLE)
         super.onCreate(savedInstanceState)
 
+        // Разрешения при первом запуске: уведомления (Android 13+) и микрофон (без него звонок, принятый с заблокированного
+        // экрана, остаётся без звука: системный запрос в этот момент не показать)
+        val needed = ArrayList<String>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4242)
-        }
+        ) needed.add(Manifest.permission.POST_NOTIFICATIONS)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+        ) needed.add(Manifest.permission.RECORD_AUDIO)
+        if (needed.isNotEmpty()) requestPermissions(needed.toTypedArray(), 4242)
 
         askFullScreenIntent()
         if (org.linhome.LinhomeApplication.coreContext.core.accountList.isNotEmpty())

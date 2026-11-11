@@ -22,7 +22,7 @@ object BackgroundSettings {
 
     private val manufacturer = Build.MANUFACTURER.lowercase()
 
-    private val oemWithAutostart = listOf("xiaomi", "redmi", "poco", "huawei", "honor", "oppo", "realme", "vivo", "iqoo", "meizu", "asus", "letv", "oneplus")
+    private val oemWithAutostart = listOf("xiaomi", "redmi", "poco", "huawei", "honor", "oppo", "realme", "vivo", "iqoo", "meizu", "asus", "letv", "oneplus", "infinix", "tecno", "itel", "transsion")
 
     /** Нужен ли такой телефону автоматический показ диалога. */
     fun isRestrictiveOem(): Boolean = oemWithAutostart.any { manufacturer.contains(it) }
@@ -39,16 +39,17 @@ object BackgroundSettings {
     fun showDialog(activity: Activity) {
         val items = ArrayList<Pair<String, () -> Unit>>()
         if (autostartIntents().isNotEmpty())
-            items.add((if (isHonor()) "Запуск приложений (см. подсказку выше)" else "Автозапуск приложения") to { openFirst(activity, autostartIntents()) })
+            items.add((if (isHonor()) "Запуск приложений (см. подсказку выше)" else if (isTranssion()) "Управление автозапуском: включите «НТК Привратник»" else "Автозапуск приложения") to { openFirst(activity, autostartIntents()) })
         if (isXiaomi())
             items.add("Права: всплывающие окна и экран блокировки" to { openFirst(activity, listOf(miuiPermissionEditor(activity))) })
         if (isXiaomi()) {
             // MIUI: экран «Батарея» самого приложения (режим «Нет ограничений»); общий список оптимизации там пуст
             items.add("Батарея приложения: выберите «Нет ограничений»" to { openFirst(activity, listOf(miuiBattery(activity), appDetails(activity))) })
-        } else {
+        } else if (manufacturer.contains("samsung")) {
             items.add("Экономия батареи: выберите «Не ограничивать»" to { openFirst(activity, listOf(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) })
         }
-        items.add("Настройки приложения" to { openFirst(activity, listOf(appDetails(activity))) })
+        // На большинстве прошивок режим батареи приложения и микрофон переключаются на странице приложения
+        items.add((if (isXiaomi() || manufacturer.contains("samsung")) "Настройки приложения" else "Настройки приложения: Батарея → «Без ограничений», Микрофон → «Разрешить»") to { openFirst(activity, listOf(appDetails(activity))) })
 
         // Список (setItems) не показывается, если задан setMessage: объяснение выводим в собственном заголовке
         val density = activity.resources.displayMetrics.density
@@ -95,11 +96,17 @@ object BackgroundSettings {
             component("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
             component("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity")
         )
+        manufacturer.contains("infinix") || manufacturer.contains("tecno") || manufacturer.contains("itel") || manufacturer.contains("transsion") -> listOf(
+            // HiOS/XOS: «Менеджер телефона» → «Управление автозапуском» (проверено на Infinix X6517, Android 12)
+            component("com.transsion.phonemaster", "com.cyin.himgr.autostart.AutoStartActivity")
+        )
         manufacturer.contains("vivo") || manufacturer.contains("iqoo") -> listOf(
             component("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity")
         )
         else -> emptyList()
     }
+
+    private fun isTranssion() = manufacturer.contains("infinix") || manufacturer.contains("tecno") || manufacturer.contains("itel") || manufacturer.contains("transsion")
 
     private fun isHonor() = manufacturer.contains("honor")
 
