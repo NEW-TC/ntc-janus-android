@@ -219,6 +219,7 @@ class CallViewModel(val call: Call) : ViewModel() {
     }
 
     fun extendedAccept() {
+        org.linhome.utils.MicDiagnostics.logAccept("кнопка «Принять» на экране вызова")
         call.extendedAccept()
     }
 

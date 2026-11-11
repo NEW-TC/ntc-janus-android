@@ -46,6 +46,7 @@ class NotificationBroadcastReceiver : BroadcastReceiver() {
             }
 
             if (intent.action == NotificationsManager.INTENT_ANSWER_CALL_NOTIF_ACTION) {
+                org.linhome.utils.MicDiagnostics.logAccept("приёмник уведомления (фон)")
                 call.extendedAccept()
             } else {
                 if (call.state == Call.State.IncomingReceived || call.state == Call.State.IncomingEarlyMedia)

@@ -40,6 +40,7 @@ fun Call.extendedAcceptEarlyMedia() {
 }
 
 fun Call.extendedAccept() {
+    org.linhome.utils.MicDiagnostics.logAccept("extendedAccept")
     val inCallParams: CallParams? = coreContext.core.createCallParams(this)
     inCallParams?.recordFile = callLog.historyEvent().mediaFileName
     isCameraEnabled = false

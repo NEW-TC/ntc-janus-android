@@ -81,6 +81,7 @@ class CallIncomingActivity : CallGenericActivity() {
             (c.state == Call.State.IncomingReceived || c.state == Call.State.IncomingEarlyMedia)
         ) {
             intent.removeExtra("answer")
+            org.linhome.utils.MicDiagnostics.logAccept("кнопка «Принять» в уведомлении (через экран вызова)")
             c.extendedAccept()
         }
     }

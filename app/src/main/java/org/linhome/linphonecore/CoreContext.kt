@@ -90,6 +90,8 @@ class CoreContext(val context: Context, coreConfig: Config) {
             message: String
         ) {
             Log.i("[Context] Call state changed [$state]")
+            if (state == Call.State.StreamsRunning) org.linhome.utils.MicDiagnostics.start(call.callLog.callId ?: "call")
+            if (state == Call.State.End || state == Call.State.Released || state == Call.State.Error) org.linhome.utils.MicDiagnostics.stop()
             if (state == Call.State.IncomingReceived) {
 
                 if (state == Call.State.IncomingReceived && core.callsNb > 1) {
