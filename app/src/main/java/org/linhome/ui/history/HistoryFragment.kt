@@ -38,6 +38,9 @@ import org.linhome.LinhomeApplication.Companion.coreContext
 import org.linhome.customisation.Texts
 import org.linhome.customisation.Theme
 import org.linhome.databinding.FragmentHistoryBinding
+import org.linhome.linphonecore.extensions.callLogsWithNonEmptyCallId
+import org.linhome.linphonecore.extensions.historyEvent
+import org.linhome.linphonecore.extensions.isNew
 import org.linhome.store.HistoryEventStore
 import org.linhome.utils.DialogUtil
 
@@ -144,7 +147,15 @@ class HistoryFragment : GenericFragment() {
     }
 
 
+    /** Пользователь посмотрел историю: пропущенные звонки без записи нельзя открыть, поэтому при уходе с экрана отмечаем все как прочитанные. */
     override fun onPause() {
+        try {
+            coreContext.core.callLogsWithNonEmptyCallId().forEach { callLog ->
+                if (callLog.isNew()) HistoryEventStore.markAsRead(callLog.historyEvent().id)
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("NtcHistory", "не удалось отметить историю прочитанной: $e")
+        }
         mainactivity.tabbarViewModel.updateUnreadCount()
         super.onPause()
     }
