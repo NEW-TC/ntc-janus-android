@@ -16,6 +16,9 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- To vibrate while incoming call -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Исключение из оптимизации батареи: без него система не показывает диалог «Разрешить работу в фоне»,
+         а с ограничением приложение в фоне засыпает и push-звонок не приходит -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Needed to shared downloaded files if setting is on -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />

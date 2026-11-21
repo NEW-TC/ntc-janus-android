@@ -1,11 +1,15 @@
 package org.linhome.utils
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import org.linphone.mediastream.Log
 
@@ -19,6 +23,7 @@ object BackgroundSettings {
 
     private const val PREFS = "ntc_background"
     private const val KEY_SHOWN = "dialog_shown"
+    private const val KEY_BATTERY_ASKED = "battery_asked"
 
     private val manufacturer = Build.MANUFACTURER.lowercase()
 
@@ -27,19 +32,79 @@ object BackgroundSettings {
     /** Нужен ли такой телефону автоматический показ диалога. */
     fun isRestrictiveOem(): Boolean = oemWithAutostart.any { manufacturer.contains(it) }
 
-    /** Показать диалог один раз (для «агрессивных» прошивок). */
+    /**
+     * Что приложение может включить само (Android 6+): исключение из оптимизации батареи показывается системным
+     * диалогом, поэтому спрашиваем один раз, как только настроен аккаунт. Остальное (автозапуск, «неиспользуемые»
+     * приложения, RuStore) системного API не имеет — для этого диалог со списком экранов настроек.
+     */
     fun promptOnce(activity: Activity) {
-        if (!isRestrictiveOem()) return
         val prefs = activity.getSharedPreferences(PREFS, 0)
+        if (!prefs.getBoolean(KEY_BATTERY_ASKED, false) && !isBatteryExempt(activity)) {
+            prefs.edit().putBoolean(KEY_BATTERY_ASKED, true).apply()
+            requestBatteryExemption(activity)
+        }
+        if (!isRestrictiveOem()) return
         if (prefs.getBoolean(KEY_SHOWN, false)) return
         prefs.edit().putBoolean(KEY_SHOWN, true).apply()
         showDialog(activity)
     }
 
+    /** Исключено ли приложение из оптимизации батареи (на Android 6+ иначе система «усыпляет» его в фоне). */
+    fun isBatteryExempt(activity: Activity): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        val power = activity.getSystemService(Context.POWER_SERVICE) as PowerManager
+        return power.isIgnoringBatteryOptimizations(activity.packageName)
+    }
+
+    /** Системный диалог «Разрешить работу в фоне» (батарея «Без ограничений»). */
+    fun requestBatteryExemption(activity: Activity) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        try {
+            activity.startActivity(
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${activity.packageName}"))
+            )
+        } catch (e: Exception) {
+            // Прошивка не показывает запрос — открываем общий список оптимизации
+            Log.w("[Background Settings] системный запрос батареи не открылся, открываю список: $e")
+            openFirst(activity, listOf(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)))
+        }
+    }
+
+    /** Состояние разрешений одной строкой — чтобы человек видел, что уже включено, а что нет. */
+    private fun statusText(activity: Activity): String {
+        val done = ArrayList<String>()
+        val missing = ArrayList<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (granted) done.add("уведомления") else missing.add("уведомления")
+        }
+        if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+            done.add("микрофон") else missing.add("микрофон")
+        if (isBatteryExempt(activity)) done.add("батарея без ограничений") else missing.add("батарея «Без ограничений»")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val nm = activity.getSystemService(android.app.NotificationManager::class.java)
+            if (nm != null && nm.canUseFullScreenIntent()) done.add("полноэкранные уведомления")
+            else missing.add("полноэкранные уведомления")
+        }
+        val builder = StringBuilder()
+        if (done.isNotEmpty()) builder.append("Уже включено: ").append(done.joinToString(", ")).append(".")
+        if (missing.isNotEmpty()) {
+            if (builder.isNotEmpty()) builder.append("\n")
+            builder.append("Нужно включить: ").append(missing.joinToString(", ")).append(".")
+        }
+        return builder.toString()
+    }
+
     fun showDialog(activity: Activity) {
         val items = ArrayList<Pair<String, () -> Unit>>()
+        // Батарея — единственная настройка, которую можно включить системным диалогом, поэтому она первая
+        if (!isBatteryExempt(activity))
+            items.add(Pair("Разрешить работу в фоне (батарея: «Без ограничений»)", { requestBatteryExemption(activity) }))
         if (autostartIntents().isNotEmpty())
-            items.add((if (isHonor()) "Запуск приложений (см. подсказку выше)" else if (isTranssion()) "Управление автозапуском: включите «НТК Привратник»" else "Автозапуск приложения") to { openFirst(activity, autostartIntents()) })
+            items.add((if (isHonor()) "Запуск приложений: снять «Управлять автоматически», включить всё вручную" else if (isTranssion()) "Управление автозапуском: включите «НТК Привратник»" else "Автозапуск приложения") to { openFirst(activity, autostartIntents()) })
+        // Honor: приостановка «неиспользуемых» приложений — только в карточке приложения, системного API нет
+        if (isHonor())
+            items.add(Pair("Неиспользуемые приложения: выключить «Управлять неиспользуемыми приложениями»", { openFirst(activity, listOf(appDetails(activity))) }))
         if (isXiaomi())
             items.add("Права: всплывающие окна и экран блокировки" to { openFirst(activity, listOf(miuiPermissionEditor(activity))) })
         if (isXiaomi()) {
@@ -53,7 +118,7 @@ object BackgroundSettings {
 
         // RuStore доставляет push-звонки: если система его выгружает, звонок не придёт даже при наших настройках
         if (isRestrictiveOem()) {
-            items.add("RuStore: те же настройки (автозапуск, батарея «Без ограничений»)" to {
+            items.add((if (isHonor()) "RuStore: то же самое — «Настройки запуска» и «Неиспользуемые приложения»" else "RuStore: те же настройки (автозапуск, батарея «Без ограничений»)") to {
                 val rustore = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:ru.vk.store"))
                 openFirst(activity, if (isXiaomi()) listOf(miuiBatteryFor(activity, "ru.vk.store", "RuStore"), rustore) else listOf(rustore))
             })
@@ -71,11 +136,14 @@ object BackgroundSettings {
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
             })
             addView(android.widget.TextView(activity).apply {
-                text = "Чтобы звонки с вызывной панели приходили, когда приложение закрыто, на этом телефоне нужно разрешить автозапуск и работу в фоне. Выберите настройку:" +
-                    (if (isRestrictiveOem()) "\n\nВажно: те же настройки (автозапуск и батарея «Без ограничений») нужно включить и для RuStore: он доставляет звонки на телефон." else "") +
-                    (if (isHonor()) "\n\nHonor: Настройки → Батарея → Запуск приложений → «НТК Привратник»: отключите «Управлять автоматически» и включите «Автозапуск», «Косвенный запуск» и «Работа в фоне»." else "")
+                text = statusText(activity) + "\n\nЧтобы звонки приходили, когда приложение закрыто, включите настройки ниже." +
+                    (if (isRestrictiveOem()) "\n\nТо же нужно сделать и для RuStore: он доставляет звонки на телефон." else "")
                 textSize = 15f
                 setPadding(0, (10 * density).toInt(), 0, 0)
+                // Длинный текст не должен выдавливать список: ограничиваем высоту и включаем прокрутку
+                maxHeight = (activity.resources.displayMetrics.heightPixels * 0.35f).toInt()
+                isVerticalScrollBarEnabled = true
+                setMovementMethod(android.text.method.ScrollingMovementMethod.getInstance())
             })
         }
         AlertDialog.Builder(activity)
