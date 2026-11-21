@@ -1,6 +1,9 @@
 package org.linhome.ui.devices
 
 import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import org.linhome.LinhomeApplication.Companion.coreContext
@@ -57,10 +60,17 @@ class DevicesViewModel : ViewModel() {
     }
 
     private fun describeStatus(): CharSequence {
-        val state = Account.get()?.state ?: return Texts.get("devices_no_account")
-        return SpannableStringBuilder()
+        val proxyConfig = Account.get() ?: return Texts.get("devices_no_account")
+        val builder = SpannableStringBuilder()
             .append(Texts.get("devices_sip_status_label"))
             .append(" ")
-            .append(AccountStatus.dotted(state))
+            .append(AccountStatus.dotted(proxyConfig.state))
+        // Где именно зарегистрирован аккаунт: через push-сервер (Flexisip) или напрямую на ВАТС
+        val target = if (org.linhome.push.NtcPush.usesPushProxy(proxyConfig)) "Push-сервер" else "ВАТС"
+        val start = builder.length
+        builder.append("\n").append("Регистрация: ").append(target)
+        builder.setSpan(RelativeSizeSpan(0.86f), start, builder.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        builder.setSpan(ForegroundColorSpan(0xFF777777.toInt()), start, builder.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return builder
     }
 }

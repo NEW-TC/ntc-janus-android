@@ -62,7 +62,8 @@ object NtcPush {
     /** Есть ли аккаунт, зарегистрированный через push-прокси. */
     fun hasPushAccount(): Boolean = coreContext.core.proxyConfigList.any { usesPushProxy(it) }
 
-    private fun usesPushProxy(proxyConfig: ProxyConfig): Boolean {
+    /** Зарегистрирован ли аккаунт через push-прокси (Flexisip с push) или напрямую на ВАТС. */
+    fun usesPushProxy(proxyConfig: ProxyConfig): Boolean {
         val addresses = proxyConfig.routes.toList() + listOfNotNull(proxyConfig.serverAddr)
         return addresses.any { address ->
             Factory.instance().createAddress(address)?.domain?.lowercase() in PUSH_PROXY_HOSTS
