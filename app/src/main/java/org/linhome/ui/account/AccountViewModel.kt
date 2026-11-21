@@ -27,9 +27,11 @@ import org.linhome.customisation.Texts
 import org.linhome.entities.Account
 import org.linhome.linphonecore.extensions.toHumanReadable
 import android.text.SpannableString
+import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
+import org.linhome.push.NtcPush
 import org.linphone.core.*
 
 class AccountViewModel : ViewModel() {
@@ -82,7 +84,16 @@ class AccountViewModel : ViewModel() {
             spannable.setSpan(ForegroundColorSpan(AccountStatus.color(state)), index, index + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             spannable.setSpan(RelativeSizeSpan(1.4f), index, index + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        return spannable
+        val result = SpannableStringBuilder(spannable)
+        // Где зарегистрирован аккаунт: через push-сервер (Flexisip) или напрямую на ВАТС
+        if (key == "account_info" && proxyConfig != null) {
+            val target = if (NtcPush.usesPushProxy(proxyConfig)) "Push-сервер" else "ВАТС"
+            val start = result.length
+            result.append("\n").append("Регистрация: ").append(target)
+            result.setSpan(RelativeSizeSpan(0.86f), start, result.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            result.setSpan(ForegroundColorSpan(0xFF777777.toInt()), start, result.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return result
     }
 
 

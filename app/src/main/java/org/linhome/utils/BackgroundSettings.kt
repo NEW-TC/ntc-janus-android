@@ -25,6 +25,10 @@ object BackgroundSettings {
     private const val KEY_SHOWN = "dialog_shown"
     private const val KEY_BATTERY_ASKED = "battery_asked"
 
+    // Цвета инструкций: что снять/выключить — красным, что включить — зелёным
+    private val RED = 0xFFD32F2F.toInt()
+    private val GREEN = 0xFF2E9E4F.toInt()
+
     private val manufacturer = Build.MANUFACTURER.lowercase()
 
     private val oemWithAutostart = listOf("xiaomi", "redmi", "poco", "huawei", "honor", "oppo", "realme", "vivo", "iqoo", "meizu", "asus", "letv", "oneplus", "infinix", "tecno", "itel", "transsion")
@@ -96,50 +100,60 @@ object BackgroundSettings {
     }
 
     fun showDialog(activity: Activity) {
-        // Каждый пункт — заголовок (что за настройка) и пояснение (что именно сделать), чтобы строки не сливались
+        // Пункты: заголовок (что за настройка) и инструкция по строкам (что именно сделать), с отметкой «выполнено»
+        val prefs = activity.getSharedPreferences(PREFS, 0)
         val entries = ArrayList<Entry>()
         if (!isBatteryExempt(activity))
-            entries.add(Entry("Разрешить работу в фоне", "Батарея: «Без ограничений» — откроется системный запрос", { requestBatteryExemption(activity) }))
+            entries.add(Entry(null, "Разрешить работу в фоне",
+                listOf(HintLine("Разрешить", GREEN, " работу в фоне — откроется системный запрос")),
+                { requestBatteryExemption(activity) }))
         if (autostartIntents().isNotEmpty())
-            entries.add(Entry(
-                "Автозапуск и работа в фоне",
+            entries.add(Entry("autostart", "Автозапуск и работа в фоне",
                 when {
-                    isHonor() -> "Снять «Управлять автоматически», включить «Автозапуск», «Косвенный запуск», «Работа в фоне»"
-                    isTranssion() -> "Включите «НТК Привратник» в управлении автозапуском"
-                    else -> "Разрешить автозапуск приложения"
+                    isHonor() -> listOf(
+                        HintLine("Снять", RED, " «Управлять автоматически»"),
+                        HintLine("Включить", GREEN, " «Автозапуск», «Косвенный запуск», «Работа в фоне»"))
+                    isTranssion() -> listOf(HintLine("Включить", GREEN, " «НТК Привратник» в управлении автозапуском"))
+                    else -> listOf(HintLine("Разрешить", GREEN, " автозапуск приложения"))
                 },
                 { openFirst(activity, autostartIntents()) }))
         // Honor: приостановка «неиспользуемых» приложений — только в карточке приложения, системного API нет
         if (isHonor())
-            entries.add(Entry("Неиспользуемые приложения", "Выключить «Управлять неиспользуемыми приложениями»", { openFirst(activity, listOf(appDetails(activity))) }))
+            entries.add(Entry("unused", "Неиспользуемые приложения",
+                listOf(HintLine("Выключить", RED, " «Управлять неиспользуемыми приложениями»")),
+                { openFirst(activity, listOf(appDetails(activity))) }))
         if (isXiaomi())
-            entries.add(Entry("Всплывающие окна и экран блокировки", "Права MIUI: разрешить для «НТК Привратник»", { openFirst(activity, listOf(miuiPermissionEditor(activity))) }))
+            entries.add(Entry("miui_popups", "Всплывающие окна и экран блокировки",
+                listOf(HintLine("Разрешить", GREEN, " для «НТК Привратник»")),
+                { openFirst(activity, listOf(miuiPermissionEditor(activity))) }))
         if (isXiaomi()) {
             // MIUI: экран «Батарея» самого приложения (режим «Нет ограничений»); общий список оптимизации там пуст
-            entries.add(Entry("Батарея приложения", "Выберите «Нет ограничений»", { openFirst(activity, listOf(miuiBattery(activity), appDetails(activity))) }))
+            entries.add(Entry("miui_battery", "Батарея приложения",
+                listOf(HintLine("Выбрать", GREEN, " «Нет ограничений»")),
+                { openFirst(activity, listOf(miuiBattery(activity), appDetails(activity))) }))
         } else if (manufacturer.contains("samsung")) {
-            entries.add(Entry("Экономия батареи", "Выберите «Не ограничивать»", { openFirst(activity, listOf(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) }))
+            entries.add(Entry("battery_mode", "Экономия батареи",
+                listOf(HintLine("Выбрать", GREEN, " «Не ограничивать»")),
+                { openFirst(activity, listOf(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) }))
         }
         // На большинстве прошивок режим батареи приложения и микрофон переключаются на странице приложения
-        entries.add(Entry(
-            "Настройки приложения",
-            if (isXiaomi() || manufacturer.contains("samsung")) "Проверьте батарею и микрофон"
-            else "Батарея → «Без ограничений», Микрофон → «Разрешить»",
+        entries.add(Entry("app_settings", "Настройки приложения",
+            if (isXiaomi() || manufacturer.contains("samsung")) listOf(HintLine("Проверить", GREEN, " батарею и микрофон"))
+            else listOf(HintLine("Батарея", GREEN, " → «Без ограничений»"), HintLine("Микрофон", GREEN, " → «Разрешить»")),
             { openFirst(activity, listOf(appDetails(activity))) }))
 
         // RuStore доставляет push-звонки: если система его выгружает, звонок не придёт даже при наших настройках
         if (isRestrictiveOem()) {
-            entries.add(Entry(
-                "RuStore",
-                if (isHonor()) "Те же «Настройки запуска» и «Неиспользуемые приложения»"
-                else "Автозапуск и батарея «Без ограничений»",
+            entries.add(Entry("rustore", "RuStore",
+                if (isHonor()) listOf(HintLine("Настроить", GREEN, " так же: «Настройки запуска» и «Неиспользуемые приложения»"))
+                else listOf(HintLine("Включить", GREEN, " автозапуск и батарею «Без ограничений»")),
                 {
                     val rustore = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:ru.vk.store"))
                     openFirst(activity, if (isXiaomi()) listOf(miuiBatteryFor(activity, "ru.vk.store", "RuStore"), rustore) else listOf(rustore))
                 }))
         }
 
-        // Шапка: пояснение держим компактным (со скроллом), чтобы строки-пункты были видны
+        // Шапка: пояснение компактное (со скроллом), чтобы пункты были видны
         val density = activity.resources.displayMetrics.density
         val pad = (20 * density).toInt()
         val textSecondary = themeColor(activity, android.R.attr.textColorSecondary, 0xFF757575.toInt())
@@ -154,7 +168,7 @@ object BackgroundSettings {
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
             })
             addView(android.widget.TextView(activity).apply {
-                text = statusText(activity) + "\n\nЧтобы звонки приходили, когда приложение закрыто, включите настройки ниже."
+                text = statusText(activity) + "\n\nЧтобы звонки приходили, когда приложение закрыто, выполните пункты ниже и отметьте сделанное."
                 textSize = 15f
                 setPadding(0, (10 * density).toInt(), 0, 0)
                 maxHeight = (activity.resources.displayMetrics.heightPixels * 0.28f).toInt()
@@ -163,53 +177,78 @@ object BackgroundSettings {
             })
         }
 
-        // Пункты: заголовок полужирным, пояснение мельче и серым, между пунктами — разделитель
+        // Пункты: заголовок полужирным, инструкция мельче (цветные слова «Снять»/«Включить») и отметка «выполнено»
         val list = android.widget.LinearLayout(activity).apply { orientation = android.widget.LinearLayout.VERTICAL }
-        var dialog: AlertDialog? = null
+        list.addView(divider(activity, dividerColor))
         entries.forEachIndexed { index, entry ->
             val row = android.widget.LinearLayout(activity).apply {
-                orientation = android.widget.LinearLayout.VERTICAL
-                setPadding(pad, (12 * density).toInt(), pad, (12 * density).toInt())
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                setPadding(pad, (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
                 isClickable = true
                 isFocusable = true
+                gravity = android.view.Gravity.CENTER_VERTICAL
                 val ripple = android.util.TypedValue()
                 if (activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true))
                     setBackgroundResource(ripple.resourceId)
             }
-            row.addView(android.widget.TextView(activity).apply {
+            val texts = android.widget.LinearLayout(activity).apply { orientation = android.widget.LinearLayout.VERTICAL }
+            texts.addView(android.widget.TextView(activity).apply {
                 text = entry.title
                 textSize = 16f
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
             })
-            row.addView(android.widget.TextView(activity).apply {
-                text = entry.hint
+            texts.addView(android.widget.TextView(activity).apply {
+                text = hintText(entry)
                 textSize = 13f
                 setTextColor(textSecondary)
                 setPadding(0, (2 * density).toInt(), 0, 0)
             })
-            row.setOnClickListener {
-                dialog?.dismiss()
-                entry.action()
-            }
-            list.addView(row)
-            if (index < entries.size - 1) {
-                list.addView(android.view.View(activity).apply {
-                    setBackgroundColor(dividerColor)
-                    layoutParams = android.widget.LinearLayout.LayoutParams(
-                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                        (1 * density).toInt().coerceAtLeast(1)
-                    )
+            row.addView(texts, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            if (entry.key != null) {
+                // Прошивочные настройки прочитать нельзя — отметку «выполнено» ставит пользователь
+                row.addView(android.widget.CheckBox(activity).apply {
+                    isChecked = prefs.getBoolean("done_" + entry.key, false)
+                    setOnClickListener { view ->
+                        prefs.edit().putBoolean("done_" + entry.key, (view as android.widget.CheckBox).isChecked).apply()
+                    }
                 })
             }
+            // Диалог не закрываем: после возврата из настроек он останется открытым, последовательность видна
+            row.setOnClickListener { entry.action() }
+            list.addView(row)
+            if (index < entries.size - 1) list.addView(divider(activity, dividerColor))
         }
 
         val scroll = android.widget.ScrollView(activity).apply { addView(list) }
-        dialog = AlertDialog.Builder(activity)
+        AlertDialog.Builder(activity)
             .setCustomTitle(header)
             .setView(scroll)
             .setNegativeButton("Закрыть", null)
-            .create()
-        dialog.show()
+            .show()
+    }
+
+    /** Тонкая линия-разделитель между пунктами. */
+    private fun divider(activity: Activity, color: Int): android.view.View =
+        android.view.View(activity).apply {
+            setBackgroundColor(color)
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                (1 * activity.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+            )
+        }
+
+    /** Инструкция пункта: каждое действие с новой строки, первое слово — цветом (Снять/Выключить — красным, Включить — зелёным). */
+    private fun hintText(entry: Entry): CharSequence {
+        val text = android.text.SpannableStringBuilder()
+        entry.hint.forEachIndexed { index, line ->
+            if (index > 0) text.append("\n")
+            val start = text.length
+            text.append(line.verb)
+            text.setSpan(android.text.style.ForegroundColorSpan(line.color), start, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text.append(line.rest)
+        }
+        return text
     }
 
     /** Цвет из темы активности; если атрибут не задан — запасной. */
@@ -219,8 +258,11 @@ object BackgroundSettings {
         return if (value.resourceId != 0) androidx.core.content.ContextCompat.getColor(activity, value.resourceId) else value.data
     }
 
-    /** Пункт диалога: заголовок настройки и пояснение, что именно сделать. */
-    private class Entry(val title: String, val hint: String, val action: () -> Unit)
+    /** Пункт диалога: ключ для отметки «выполнено», заголовок, инструкция по строкам и действие. */
+    private class Entry(val key: String?, val title: String, val hint: List<HintLine>, val action: () -> Unit)
+
+    /** Строка инструкции: первое слово цветом (что сделать) и продолжение. */
+    private class HintLine(val verb: String, val color: Int, val rest: String)
 
     private fun autostartIntents(): List<Intent> = when {
         manufacturer.contains("xiaomi") || manufacturer.contains("redmi") || manufacturer.contains("poco") -> listOf(
